@@ -11,6 +11,7 @@ import { requireCourseOwnership } from '@/features/courses/require-course-owners
 import { getModuleById } from '@/features/modules/module-queries';
 import { slugify } from '@/slugify';
 import { pickFields } from '@/pick-fields';
+import { checkText, MAX_TITLE_LENGTH } from '@/text-limits';
 import { getLessonById } from './lesson-queries';
 
 const LESSON_POSITION_GAP = 10;
@@ -47,10 +48,19 @@ export async function createLesson(moduleId: string, input: CreateLessonInput): 
     const courseId = await getCourseIdForModule(moduleId);
     await requireCourseOwnership(authenticatedUser, courseId);
 
+    const lessonFields = pickFields(input, CREATE_LESSON_FIELDS);
+    const checkedTitle = checkText('Lesson title', lessonFields.title, MAX_TITLE_LENGTH);
+    if (!checkedTitle.success) return checkedTitle;
+    const checkedSlug = checkText('Slug', lessonFields.slug, MAX_TITLE_LENGTH);
+    if (!checkedSlug.success) return checkedSlug;
+    const slug = slugify(checkedSlug.text);
+    if (!slug) return { success: false, error: 'Slug must contain at least one letter or number.' };
+    if (lessonFields.contentType !== 'video' && lessonFields.contentType !== 'pdf') return { success: false, error: 'Unknown lesson type.' };
+
     const position = await getNextLessonPosition(moduleId);
     const [createdLesson] = await db
       .insert(lessons)
-      .values({ ...pickFields(input, CREATE_LESSON_FIELDS), slug: slugify(input.slug), moduleId, position })
+      .values({ ...lessonFields, title: checkedTitle.text, slug, moduleId, position })
       .returning();
     if (!createdLesson) return { success: false, error: 'Failed to add lesson.' };
     return { success: true, data: createdLesson };
@@ -71,6 +81,11 @@ export async function updateLesson(lessonId: string, updates: UpdateLessonInput)
     await requireCourseOwnership(authenticatedUser, courseId);
 
     const lessonFields = pickFields(updates, UPDATE_LESSON_FIELDS);
+    if (lessonFields.title !== undefined) {
+      const checkedTitle = checkText('Lesson title', lessonFields.title, MAX_TITLE_LENGTH);
+      if (!checkedTitle.success) return checkedTitle;
+      lessonFields.title = checkedTitle.text;
+    }
     if (Object.keys(lessonFields).length === 0) return { success: true, data: lessonRecord };
     const [updatedLesson] = await db.update(lessons).set(lessonFields).where(eq(lessons.id, lessonId)).returning();
     if (!updatedLesson) return { success: false, error: 'Failed to update lesson.' };
