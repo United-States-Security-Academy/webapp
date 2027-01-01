@@ -1,6 +1,7 @@
 import mammoth from 'mammoth';
 import { load } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { checkUnpackedWordFile } from '@/features/structured-courses/check-unpacked-word-file';
 import { checkWordFile } from '@/features/structured-courses/parse-structured-module';
 import { MAX_CHOICES_PER_QUESTION } from './validate-imported-questions';
 
@@ -288,6 +289,8 @@ export function htmlToAssessmentLines(html: string): AssessmentLine[] {
 export async function parseAssessmentDocx(fileName: string, fileBytes: Buffer): Promise<ParsedAssessment> {
   const fileCheck = checkWordFile(fileName, fileBytes);
   if (!fileCheck.success) return { questions: [], errors: [fileCheck.error], warnings: [] };
+  const unpackedError = checkUnpackedWordFile(fileBytes);
+  if (unpackedError) return { questions: [], errors: [unpackedError], warnings: [] };
 
   let imageCount = 0;
   let html: string;
