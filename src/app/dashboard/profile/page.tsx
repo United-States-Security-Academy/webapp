@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getAuthenticatedUserFromSession } from '@/features/auth/get-authenticated-user';
+import { createProfilePhotoViewUrls } from '@/features/profile/profile-photo-storage-client';
 import { getStudentProfile, isProfileComplete } from '@/features/profile/profile-queries';
 import { ProfileForm } from '@/features/profile/profile-form';
 import { ProfilePhotoUploader } from '@/features/profile/profile-photo-uploader';
@@ -11,6 +12,7 @@ export default async function ProfilePage() {
   if (!authenticatedUser) redirect('/sign-in');
 
   const profile = await getStudentProfile(authenticatedUser.userId);
+  const photoViewUrl = (await createProfilePhotoViewUrls([{ id: authenticatedUser.userId, photoUrl: profile?.photoUrl ?? null }])).get(authenticatedUser.userId);
   const isComplete = isProfileComplete(profile);
 
   return (
@@ -32,7 +34,7 @@ export default async function ProfilePage() {
       <div className="mt-6">
         <Card>
           <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">Profile photo</h2>
-          <ProfilePhotoUploader photoUrl={profile?.photoUrl ?? null} displayName={authenticatedUser.displayName} />
+          <ProfilePhotoUploader photoUrl={photoViewUrl ?? null} displayName={authenticatedUser.displayName} />
         </Card>
       </div>
 

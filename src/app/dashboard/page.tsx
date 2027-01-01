@@ -8,6 +8,7 @@ import {
   buildRecentActivity,
 } from '@/features/dashboard/dashboard-queries';
 import { listCompletedLessonsForUser } from '@/features/progress/course-progress-queries';
+import { createProfilePhotoViewUrls } from '@/features/profile/profile-photo-storage-client';
 import { getStudentProfile, isProfileComplete } from '@/features/profile/profile-queries';
 import { computeAchievements } from '@/features/dashboard/achievements';
 import { EnrolledCourseCard } from '@/features/dashboard/enrolled-course-card';
@@ -31,6 +32,7 @@ export default async function DashboardPage() {
     completedLessonsPromise,
     listRecommendedCourses(authenticatedUser.userId),
   ]);
+  const photoViewUrl = (await createProfilePhotoViewUrls([{ id: authenticatedUser.userId, photoUrl: profile?.photoUrl ?? null }])).get(authenticatedUser.userId);
   const hasCompleteProfile = isProfileComplete(profile);
   const certificates = selectEarnedCertificates(enrolledCourses);
   const activity = buildRecentActivity(enrolledCourses, completedLessons);
@@ -53,9 +55,9 @@ export default async function DashboardPage() {
     <span
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-900 font-bold text-gold-400 ${sizeClassName}`}
     >
-      {profile?.photoUrl ? (
+      {photoViewUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- external Supabase Storage URL
-        <img src={profile.photoUrl} alt="" className="h-full w-full object-cover" />
+        <img src={photoViewUrl} alt="" className="h-full w-full object-cover" />
       ) : (
         initials || 'U'
       )}
