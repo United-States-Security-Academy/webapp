@@ -1,6 +1,6 @@
 'use server';
 
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db/client';
 import { assessmentChoices, assessmentQuestions, assessmentTimedSessions, courseAssessments } from '@/db/schema';
@@ -160,8 +160,17 @@ export async function setCorrectChoice(questionId: string, choiceId: string): Pr
   if (!courseId) return { success: false, error: 'Question not found.' };
   await requireCourseOwnership(authenticatedUser, courseId);
 
-  await db.update(assessmentChoices).set({ isCorrect: false }).where(eq(assessmentChoices.questionId, questionId));
-  await db.update(assessmentChoices).set({ isCorrect: true }).where(eq(assessmentChoices.id, choiceId));
+  // The ownership check above covers the question only, so the choice must be one of its own.
+  const [choiceInQuestion] = await db
+    .select({ id: assessmentChoices.id })
+    .from(assessmentChoices)
+    .where(and(eq(assessmentChoices.id, choiceId), eq(assessmentChoices.questionId, questionId)));
+  if (!choiceInQuestion) return { success: false, error: 'Choice not found.' };
+
+  await db
+    .update(assessmentChoices)
+    .set({ isCorrect: sql`${assessmentChoices.id} = ${choiceId}` })
+    .where(eq(assessmentChoices.questionId, questionId));
   return { success: true, data: undefined };
 }
 
