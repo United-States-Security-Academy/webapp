@@ -1,6 +1,7 @@
 import { createServerClient, type CookieMethodsServer } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { env } from '../env';
+import { SESSION_COOKIE_OPTIONS } from './supabase/session-cookie-options';
 
 // Supabase's session cookie is a short-lived access token + a refresh token. Server Components
 // can't write cookies (see src/supabase/server-client.ts), so without this middleware refreshing
@@ -21,6 +22,7 @@ export async function middleware(request: NextRequest) {
   };
 
   const supabase = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    cookieOptions: SESSION_COOKIE_OPTIONS,
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll,
