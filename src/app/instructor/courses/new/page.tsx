@@ -6,6 +6,7 @@ import { createCourse } from '@/features/courses/course-actions';
 import { createCourseThumbnailUploadTarget } from '@/features/courses/course-thumbnail-actions';
 import { COURSE_CATEGORIES, COURSE_CATEGORY_META } from '@/features/courses/course-category';
 import type { CourseCategory } from '@/features/courses/course-types';
+import { COURSE_THUMBNAIL_LIMITS, compressImage } from '@/features/uploads/compress-image';
 import { getSupabaseBrowserClient } from '@/supabase/browser-client';
 import { slugify } from '@/slugify';
 import { Button } from '@/components/ui/button';
@@ -72,7 +73,11 @@ export default function NewCoursePage() {
         if (!targetResult.success) throw new Error(targetResult.error);
         const { path, token } = targetResult.data;
         const supabaseBrowserClient = getSupabaseBrowserClient();
-        await supabaseBrowserClient.storage.from('course-thumbnails').uploadToSignedUrl(path, token, thumbnailFile, { upsert: true });
+        const compressedImage = await compressImage(thumbnailFile, COURSE_THUMBNAIL_LIMITS);
+        const { error } = await supabaseBrowserClient.storage
+          .from('course-thumbnails')
+          .uploadToSignedUrl(path, token, compressedImage, { upsert: true, contentType: compressedImage.type });
+        if (error) throw new Error(`The course was created, but its thumbnail could not be uploaded: ${error.message}`);
       }
 
       router.push(`/instructor/courses/${createdCourse.slug}`);
