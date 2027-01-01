@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getAuthenticatedUserFromSession } from '@/features/auth/get-authenticated-user';
+import { requireAdminPage } from '@/features/auth/require-admin-page';
 import { countUsersByRole, listAllUsers } from '@/features/admin/user-queries';
 import { UserRoleSelect } from '@/features/admin/user-role-select';
 import { DeleteUserButton } from '@/features/admin/delete-user-button';
@@ -17,10 +17,10 @@ function isUserRole(value: string | undefined): value is UserRole {
 }
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string }> }) {
+  const authenticatedUser = await requireAdminPage();
   const { q: searchQuery, role: roleParam } = await searchParams;
   const roleFilter = isUserRole(roleParam) ? roleParam : undefined;
-  const [authenticatedUser, userList, roleCounts] = await Promise.all([
-    getAuthenticatedUserFromSession(),
+  const [userList, roleCounts] = await Promise.all([
     listAllUsers(searchQuery, roleFilter),
     countUsersByRole(),
   ]);
@@ -89,7 +89,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                 .slice(0, 2)
                 .join('')
                 .toUpperCase();
-              const isSelf = userRow.id === authenticatedUser?.userId;
+              const isSelf = userRow.id === authenticatedUser.userId;
               return (
                 <tr key={userRow.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                   <td className="px-4 py-3">

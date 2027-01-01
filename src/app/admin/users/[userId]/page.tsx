@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getAuthenticatedUserFromSession } from '@/features/auth/get-authenticated-user';
+import { requireAdminPage } from '@/features/auth/require-admin-page';
 import { getUserDetail, type EnrolledCourseStatus } from '@/features/admin/user-detail-queries';
 import { UserRoleSelect } from '@/features/admin/user-role-select';
 import { DeleteUserButton } from '@/features/admin/delete-user-button';
@@ -79,11 +79,11 @@ function StatTile({ label, value, icon }: { label: string; value: string; icon: 
 }
 
 export default async function AdminUserDetailPage({ params }: { params: Promise<{ userId: string }> }) {
+  const authenticatedUser = await requireAdminPage();
   const { userId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(userId)) notFound();
 
-  const [authenticatedUser, detail, publishedCourses] = await Promise.all([
-    getAuthenticatedUserFromSession(),
+  const [detail, publishedCourses] = await Promise.all([
     getUserDetail(userId),
     listPublishedCourses(),
   ]);
@@ -91,7 +91,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
 
   const { user, profile, enrolledCourses, completedLessons, examAttempts, payments, totalPaidByCurrency, discountRedemptions, ownedCourses } =
     detail;
-  const isSelf = authenticatedUser?.userId === user.id;
+  const isSelf = authenticatedUser.userId === user.id;
   const missingProfileFields = getMissingProfileFields(profile);
   const enrolledCourseIds = new Set(enrolledCourses.map((entry) => entry.course.id));
   const grantableCourses = publishedCourses

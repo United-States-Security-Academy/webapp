@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getAuthenticatedUserFromSession } from '@/features/auth/get-authenticated-user';
+import { requireAdminPage } from '@/features/auth/require-admin-page';
 import { getAdminOverview, listTopCourses, type MonthOverMonth } from '@/features/admin/admin-overview-queries';
 import { EnrollmentTrendChart } from '@/features/admin/enrollment-trend-chart';
 import { COURSE_CATEGORY_META } from '@/features/courses/course-category';
@@ -46,10 +46,10 @@ function KpiCard({ label, value, icon, footer }: { label: string; value: string;
 }
 
 export default async function AdminOverviewPage() {
-  const authenticatedUser = await getAuthenticatedUserFromSession();
+  const authenticatedUser = await requireAdminPage();
   const [overview, topCourses] = await Promise.all([getAdminOverview(), listTopCourses()]);
   const categoryTotal = overview.enrollmentsByCategory.reduce((sum, row) => sum + row.count, 0);
-  const firstName = authenticatedUser?.displayName.split(' ')[0] ?? 'Admin';
+  const firstName = authenticatedUser.displayName.split(' ')[0] ?? 'Admin';
 
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6">
