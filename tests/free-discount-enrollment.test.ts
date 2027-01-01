@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ isActive: true, maxRedemptions: null as number | null, redemptionCount: 0, alreadyRedeemed: false, percentOff: 100 }));
 const recording = vi.hoisted(() => ({ current: null as unknown as { queries: { sql: string; params: unknown[] }[] } }));
-const stripe = vi.hoisted(() => ({ create: vi.fn(async (_options: Record<string, unknown>) => ({ url: 'https://checkout.example.com' })) }));
+const stripe = vi.hoisted(() => ({ create: vi.fn<(options: Record<string, unknown>) => Promise<{ url: string }>>(async () => ({ url: 'https://checkout.example.com' })) }));
 
 vi.mock('@/env', () => ({ env: { NEXT_PUBLIC_APP_URL: 'https://app.example.com' } }));
 vi.mock('@/features/auth/get-authenticated-user', () => ({
