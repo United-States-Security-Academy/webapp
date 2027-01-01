@@ -8,6 +8,8 @@ import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { API_ERROR_CODE } from '@/api-response/api-error-codes';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
+import { enforceRateLimit } from '@/rate-limit/enforce-rate-limit';
+import { RATE_LIMIT_RULES } from '@/rate-limit/rate-limit-rules';
 import { requireCourseOwnership } from '@/features/courses/require-course-ownership';
 import { getCourseById } from '@/features/courses/course-queries';
 import { LEGACY_DOC_MESSAGE, parseStructuredModule } from './parse-structured-module';
@@ -82,6 +84,8 @@ export async function createStructuredModuleUploadTarget(input: {
         return { success: false, error: 'The previous upload of this module is still processing. Wait for it to finish, then try again.' };
       }
     }
+
+    await enforceRateLimit(RATE_LIMIT_RULES.upload, authenticatedUser.userId);
 
     const moduleId = existingModule?.id ?? randomUUID();
     const revisionId = randomUUID();

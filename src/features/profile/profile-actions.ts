@@ -6,6 +6,8 @@ import { studentProfiles, type NewStudentProfile, type StudentProfile } from '@/
 import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
+import { enforceRateLimit } from '@/rate-limit/enforce-rate-limit';
+import { RATE_LIMIT_RULES } from '@/rate-limit/rate-limit-rules';
 import { pickFields } from '@/pick-fields';
 import { profileInputSchema } from './profile-input-schema';
 import {
@@ -55,6 +57,7 @@ export async function upsertStudentProfile(input: UpsertStudentProfileInput): Pr
 export async function createProfilePhotoUploadTarget(): Promise<ActionResult<{ signedUrl: string; token: string; path: string }>> {
   try {
     const authenticatedUser = await requireAuthenticatedUserFromSession();
+    await enforceRateLimit(RATE_LIMIT_RULES.upload, authenticatedUser.userId);
 
     const storagePath = buildProfilePhotoStoragePath(authenticatedUser.userId);
     const { signedUrl, token, path } = await createProfilePhotoUploadUrl(storagePath);

@@ -7,6 +7,8 @@ import { env } from '@/env';
 import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
+import { enforceRateLimit } from '@/rate-limit/enforce-rate-limit';
+import { RATE_LIMIT_RULES } from '@/rate-limit/rate-limit-rules';
 import { getCourseBySlug } from '@/features/courses/course-queries';
 import { isUserEnrolledInCourse } from '@/features/enrollments/enrollment-queries';
 import { resolveDiscountForCourse } from '@/features/discounts/resolve-discount';
@@ -68,6 +70,7 @@ export async function createCourseCheckoutSession(
     let amountMinor = courseRecord.priceAmountMinor;
     let discountCodeId: string | null = null;
     if (discountCodeInput?.trim()) {
+      await enforceRateLimit(RATE_LIMIT_RULES.discountCode, authenticatedUser.userId);
       const resolved = await resolveDiscountForCourse(discountCodeInput, authenticatedUser, courseRecord);
       if (!resolved.success) return resolved;
       amountMinor = resolved.discountedAmountMinor;

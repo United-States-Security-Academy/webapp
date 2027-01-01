@@ -6,6 +6,8 @@ import { courses } from '@/db/schema';
 import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
+import { enforceRateLimit } from '@/rate-limit/enforce-rate-limit';
+import { RATE_LIMIT_RULES } from '@/rate-limit/rate-limit-rules';
 import { requireCourseOwnership } from './require-course-ownership';
 import {
   buildCourseThumbnailStoragePath,
@@ -19,6 +21,7 @@ export async function createCourseThumbnailUploadTarget(
   try {
     const authenticatedUser = await requireAuthenticatedUserFromSession();
     await requireCourseOwnership(authenticatedUser, courseId);
+    await enforceRateLimit(RATE_LIMIT_RULES.upload, authenticatedUser.userId);
 
     const storagePath = buildCourseThumbnailStoragePath(courseId);
     const { signedUrl, token, path } = await createCourseThumbnailUploadUrl(storagePath);

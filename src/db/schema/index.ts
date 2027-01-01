@@ -10,3 +10,4 @@ export * from './student-profiles';
 export * from './lesson-audio-transcripts';
 export * from './discount-codes';
 export * from './structured-courses';
+export * from './rate-limit-counters';

@@ -148,6 +148,13 @@
       "when": 1793064502468,
       "tag": "0020_profile_license_number",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798791811377,
+      "tag": "0021_rate_limit_counters",
+      "breakpoints": true
     }
   ]
 }

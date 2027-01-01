@@ -7,6 +7,8 @@ import { discountCodes } from '@/db/schema';
 import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
+import { enforceRateLimit } from '@/rate-limit/enforce-rate-limit';
+import { RATE_LIMIT_RULES } from '@/rate-limit/rate-limit-rules';
 import { requireRole } from '@/features/auth/require-role';
 import { getCourseById, getCourseBySlug } from '@/features/courses/course-queries';
 import { formatCoursePrice } from '@/features/courses/format-course-price';
@@ -115,6 +117,7 @@ export async function previewDiscountCode(
     const courseRecord = await getCourseBySlug(courseSlug);
     if (!courseRecord || courseRecord.status !== 'published') return { success: false, error: 'Course not found.' };
 
+    await enforceRateLimit(RATE_LIMIT_RULES.discountCode, authenticatedUser.userId);
     const resolved = await resolveDiscountForCourse(rawCode, authenticatedUser, courseRecord);
     if (!resolved.success) return resolved;
     return {
