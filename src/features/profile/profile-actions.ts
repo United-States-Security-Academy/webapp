@@ -7,13 +7,12 @@ import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
 import { pickFields } from '@/pick-fields';
+import { profileInputSchema } from './profile-input-schema';
 import {
   buildProfilePhotoStoragePath,
   createProfilePhotoUploadUrl,
   getProfilePhotoPublicUrl,
 } from './profile-photo-storage-client';
-
-const MAX_LICENSE_NUMBER_LENGTH = 50;
 
 type UpsertStudentProfileInput = Omit<NewStudentProfile, 'userId' | 'updatedAt' | 'photoUrl'>;
 
@@ -33,14 +32,9 @@ export async function upsertStudentProfile(input: UpsertStudentProfileInput): Pr
   try {
     const authenticatedUser = await requireAuthenticatedUserFromSession();
     // Only the form's fields: a userId or photoUrl sent by the caller must never reach the query.
-    const profileFields = pickFields(input, PROFILE_FIELDS);
-    // The license number is optional: a cleared field is stored as "no license", not an empty string.
-    if (profileFields.licenseNumber !== undefined) {
-      profileFields.licenseNumber = typeof profileFields.licenseNumber === 'string' ? profileFields.licenseNumber.trim() || null : null;
-      if (profileFields.licenseNumber && profileFields.licenseNumber.length > MAX_LICENSE_NUMBER_LENGTH) {
-        return { success: false, error: `License number must be at most ${MAX_LICENSE_NUMBER_LENGTH} characters.` };
-      }
-    }
+    const parsedInput = profileInputSchema.safeParse(pickFields(input, PROFILE_FIELDS));
+    if (!parsedInput.success) return { success: false, error: parsedInput.error.issues[0]?.message ?? 'Invalid profile details.' };
+    const profileFields = parsedInput.data;
 
     const [profile] = await db
       .insert(studentProfiles)

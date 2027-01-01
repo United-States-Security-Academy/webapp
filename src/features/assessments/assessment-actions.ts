@@ -13,6 +13,7 @@ import { getCourseIdByAssessmentId, getCourseIdByChoiceId, getCourseIdByQuestion
 import type { AssessmentChoice, AssessmentQuestion, CourseAssessment } from './assessment-types';
 
 const QUESTION_POSITION_GAP = 10;
+const MAX_TITLE_LENGTH = 300;
 const MAX_TIME_LIMIT_MINUTES = 600;
 const MAX_ATTEMPTS_LIMIT = 20;
 const CHOICE_POSITION_GAP = 10;
@@ -28,6 +29,12 @@ export async function createOrUpdateAssessment(
   // to a course they don't own.
   input = pickFields(input, ['title', 'passingScorePercentage', 'timeLimitMinutes', 'maxAttempts']);
 
+  if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > MAX_TITLE_LENGTH) {
+    return { success: false, error: `Title must be from 1 to ${MAX_TITLE_LENGTH} characters.` };
+  }
+  if (!Number.isInteger(input.passingScorePercentage) || input.passingScorePercentage < 0 || input.passingScorePercentage > 100) {
+    return { success: false, error: 'Passing score must be a whole number from 0 to 100.' };
+  }
   if (
     input.timeLimitMinutes !== undefined &&
     input.timeLimitMinutes !== null &&

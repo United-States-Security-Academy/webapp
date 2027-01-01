@@ -10,6 +10,7 @@ import { requireRole } from '@/features/auth/require-role';
 import { requireCourseOwnership } from './require-course-ownership';
 import { slugify } from '@/slugify';
 import { pickFields } from '@/pick-fields';
+import { courseInputSchema } from './course-input-schema';
 import type { Course, NewCourse } from './course-types';
 
 type CreateCourseInput = Pick<NewCourse, 'slug' | 'title' | 'summary' | 'category' | 'priceAmountMinor' | 'currency'>;
@@ -30,10 +31,13 @@ export async function createCourse(input: CreateCourseInput): Promise<ActionResu
     const authenticatedUser = await requireAuthenticatedUserFromSession();
     requireRole(authenticatedUser, ['instructor', 'admin']);
 
-    const courseFields = pickFields(input, COURSE_FORM_FIELDS);
+    const parsedInput = courseInputSchema.safeParse(pickFields(input, COURSE_FORM_FIELDS));
+    if (!parsedInput.success) return { success: false, error: parsedInput.error.issues[0]?.message ?? 'Invalid course details.' };
+    const slug = slugify(parsedInput.data.slug);
+    if (!slug) return { success: false, error: 'Slug must contain at least one letter or number.' };
     const [createdCourse] = await db
       .insert(courses)
-      .values({ ...courseFields, slug: slugify(courseFields.slug ?? ''), ownerId: authenticatedUser.userId })
+      .values({ ...parsedInput.data, slug, ownerId: authenticatedUser.userId })
       .returning();
     if (!createdCourse) return { success: false, error: 'Failed to create course.' };
     return { success: true, data: createdCourse };
@@ -47,7 +51,9 @@ export async function updateCourse(courseId: string, updates: UpdateCourseInput)
   try {
     const authenticatedUser = await requireAuthenticatedUserFromSession();
     await requireCourseOwnership(authenticatedUser, courseId);
-    updates = pickFields(updates, COURSE_FORM_FIELDS);
+    const parsedUpdates = courseInputSchema.partial().safeParse(pickFields(updates, COURSE_FORM_FIELDS));
+    if (!parsedUpdates.success) return { success: false, error: parsedUpdates.error.issues[0]?.message ?? 'Invalid course details.' };
+    updates = parsedUpdates.data;
 
     if (updates.slug !== undefined) {
       const slug = slugify(updates.slug);
