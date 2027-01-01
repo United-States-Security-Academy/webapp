@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = { id: string; email: string; displayName: string; role: string };
-type AuthAccount = { id: string; email: string; email_confirmed_at?: string };
+type AuthAccount = { id: string; email: string; email_confirmed_at?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> };
 
 const state = vi.hoisted(() => ({
   tokenUserId: 'auth-new',
   rows: [] as { id: string; email: string; displayName: string; role: string }[],
-  authAccounts: [] as { id: string; email: string; email_confirmed_at?: string }[],
+  authAccounts: [] as { id: string; email: string; email_confirmed_at?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> }[],
   authServiceIsDown: false,
 }));
 
@@ -93,8 +93,31 @@ describe('a new account whose email already has a record', () => {
     await expect(signIn()).resolves.toBeNull();
   });
 
-  it.each(['admin', 'instructor'])('never takes over an %s record', async (role) => {
+  it.each(['admin', 'instructor'])('never takes over an %s record on its own', async (role) => {
     state.rows = [existingRow(role)];
+    await expect(signIn()).resolves.toBeNull();
+  });
+
+  it.each(['admin', 'instructor'])('is reconnected to an %s record that was deliberately linked to it', async (role) => {
+    state.rows = [existingRow(role)];
+    state.authAccounts = [{ ...confirmed('auth-new'), app_metadata: { linked_user_id: 'auth-old' } }];
+    await expect(signIn()).resolves.toMatchObject({ userId: 'auth-old', role });
+  });
+
+  it('is refused when the link names another record, or was set by the user themselves', async () => {
+    state.rows = [existingRow('admin')];
+    state.authAccounts = [{ ...confirmed('auth-new'), app_metadata: { linked_user_id: 'someone-else' } }];
+    await expect(signIn()).resolves.toBeNull();
+    state.authAccounts = [{ ...confirmed('auth-new'), user_metadata: { linked_user_id: 'auth-old' } }];
+    await expect(signIn()).resolves.toBeNull();
+  });
+
+  it('is refused despite a link while the original account exists or the email is unconfirmed', async () => {
+    state.rows = [existingRow('admin')];
+    const linked = { ...confirmed('auth-new'), app_metadata: { linked_user_id: 'auth-old' } };
+    state.authAccounts = [linked, confirmed('auth-old')];
+    await expect(signIn()).resolves.toBeNull();
+    state.authAccounts = [{ ...linked, email_confirmed_at: undefined }];
     await expect(signIn()).resolves.toBeNull();
   });
 });

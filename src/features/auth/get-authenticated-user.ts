@@ -83,13 +83,19 @@ async function getSupabaseAuthAccount(userId: string) {
 // (enrollments, progress, certificates), is then reconnected to them, but only if:
 // - they have confirmed they own the email;
 // - the original account is really gone (it may just have changed its email address);
-// - the row is a learner's. Staff access must not come back by signing up again.
-async function reconnectExistingRecord(authAccount: { id: string; email_confirmed_at?: string }, email: string) {
+// - the row is a learner's. Staff access must not come back just by signing up again: it needs
+//   linked_user_id set to the row's id in the new account's app_metadata, which only someone with
+//   access to the Supabase project can do (users can edit their user_metadata, not this).
+async function reconnectExistingRecord(
+  authAccount: { id: string; email_confirmed_at?: string; app_metadata?: Record<string, unknown> },
+  email: string,
+) {
   const existingUser = await getUserRecordByEmail(email);
   if (!existingUser) return null;
 
+  const isLinked = authAccount.app_metadata?.linked_user_id === existingUser.id;
   const canReconnect =
-    existingUser.role === 'learner' && Boolean(authAccount.email_confirmed_at) && !(await getSupabaseAuthAccount(existingUser.id));
+    (existingUser.role === 'learner' || isLinked) && Boolean(authAccount.email_confirmed_at) && !(await getSupabaseAuthAccount(existingUser.id));
   if (!canReconnect) {
     console.error('Refused to connect a new auth account to an existing user record', {
       authUserId: authAccount.id,
