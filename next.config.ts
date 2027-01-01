@@ -1,14 +1,21 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs/config';
+import { buildReportOnlyCsp, ENFORCED_CSP } from './content-security-policy';
 
-// Baseline browser security headers for every response. No Content-Security-Policy yet: pdf.js,
-// Tesseract, Cloudflare Stream, Supabase and Stripe all need carefully listed sources, so a CSP
-// should be added deliberately and tested rather than guessed at here.
+// Baseline browser security headers for every response.
 const SECURITY_HEADERS = [
   // Only ever load the site over HTTPS (Vercel already sends this; kept explicit for other hosts).
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   // Stop other sites from embedding pages in an iframe (clickjacking).
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'Content-Security-Policy', value: ENFORCED_CSP },
+  {
+    key: 'Content-Security-Policy-Report-Only',
+    value: buildReportOnlyCsp({
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      isDevelopment: process.env.NODE_ENV === 'development',
+    }),
+  },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   // The app never uses these device features; deny them so injected scripts can't either.

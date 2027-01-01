@@ -1,4 +1,5 @@
 import mammoth from 'mammoth';
+import { checkUnpackedWordFile } from './check-unpacked-word-file';
 import { htmlToModuleContent, type ModuleContentResult } from './html-to-module-content';
 import { structuredModuleContentSchema } from './structured-content-schema';
 
@@ -43,6 +44,8 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export async function parseStructuredModule(fileName: string, fileBytes: Buffer, uploadImage: UploadImage): Promise<ParsedModule> {
   const fileCheck = checkWordFile(fileName, fileBytes);
   if (!fileCheck.success) return failed(fileCheck.error);
+  const unpackedError = checkUnpackedWordFile(fileBytes);
+  if (unpackedError) return failed(unpackedError);
 
   let imageCount = 0;
   const imageErrors: string[] = [];

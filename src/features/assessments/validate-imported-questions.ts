@@ -1,3 +1,5 @@
+import { MAX_CHOICE_LENGTH, MAX_QUESTION_LENGTH } from '@/text-limits';
+
 export interface ImportedQuestion {
   questionText: string;
   choices: string[];
@@ -10,8 +12,6 @@ export const MAX_IMPORTED_QUESTIONS = 300;
 // uploader stops a bigger file first with a clear message instead of a failed request.
 export const MAX_ASSESSMENT_DOCX_BYTES = 900 * 1024;
 export const TOO_LARGE_MESSAGE = 'This file is larger than 900 KB. Remove any pictures from it and upload again.';
-const MAX_QUESTION_LENGTH = 2000;
-const MAX_CHOICE_LENGTH = 1000;
 
 export type ImportedQuestionsCheck = { success: true; questions: ImportedQuestion[] } | { success: false; error: string };
 

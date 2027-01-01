@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { users } from '@/db/schema';
+import { getSupabaseAdminClient } from '@/supabase/admin-client';
 import { getSupabaseServerClient } from '@/supabase/server-client';
 import { env } from '@/env';
 import type { AuthenticatedUser } from './auth-types';
@@ -67,11 +68,52 @@ function isUniqueConstraintViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23505';
 }
 
+// Asks Supabase itself whether the account still exists: a session token stays valid for a while
+// after its account is deleted.
+async function getSupabaseAuthAccount(userId: string) {
+  const { data, error } = await getSupabaseAdminClient().auth.admin.getUserById(userId);
+  if (error?.status === 404) return null;
+  if (error) throw new Error(`Failed to look up auth account: ${error.message}`);
+  return data.user;
+}
+
+// A new Auth account whose email already belongs to one of our rows. That is normally someone
+// whose Auth account was deleted directly in Supabase (bypassing our own admin "delete user"
+// action, which removes the row too) and who signed up again. Our row, and everything tied to it
+// (enrollments, progress, certificates), is then reconnected to them, but only if:
+// - they have confirmed they own the email;
+// - the original account is really gone (it may just have changed its email address);
+// - the row is a learner's. Staff access must not come back just by signing up again: it needs
+//   linked_user_id set to the row's id in the new account's app_metadata, which only someone with
+//   access to the Supabase project can do (users can edit their user_metadata, not this).
+async function reconnectExistingRecord(
+  authAccount: { id: string; email_confirmed_at?: string; app_metadata?: Record<string, unknown> },
+  email: string,
+) {
+  const existingUser = await getUserRecordByEmail(email);
+  if (!existingUser) return null;
+
+  const isLinked = authAccount.app_metadata?.linked_user_id === existingUser.id;
+  const canReconnect =
+    (existingUser.role === 'learner' || isLinked) && Boolean(authAccount.email_confirmed_at) && !(await getSupabaseAuthAccount(existingUser.id));
+  if (!canReconnect) {
+    console.error('Refused to connect a new auth account to an existing user record', {
+      authUserId: authAccount.id,
+      existingUserId: existingUser.id,
+    });
+    return null;
+  }
+  return existingUser;
+}
+
 // Instructor/admin accounts are always created deliberately (seed script, future admin invite
 // flow) — this only ever provisions the 'learner' role, for people who self-registered via
 // Supabase Auth directly (e.g. the sign-up form) and have no row in our own `users` table yet.
 async function provisionLearnerRecord(claims: SupabaseTokenClaims) {
-  const email = claims.email ?? `${claims.userId}@unknown.local`;
+  const authAccount = await getSupabaseAuthAccount(claims.userId);
+  if (!authAccount) return null;
+
+  const email = authAccount.email || `${claims.userId}@unknown.local`;
   const displayName = claims.displayName || email.split('@')[0] || email;
 
   try {
@@ -85,16 +127,8 @@ async function provisionLearnerRecord(claims: SupabaseTokenClaims) {
     // the row exists either way, so just re-read it.
     return createdUser ?? (await getUserRecordById(claims.userId));
   } catch (error) {
-    // The insert above only guards against a conflict on `id`. A conflict on `email` instead
-    // means a prior Supabase Auth account for this email was deleted directly (bypassing our
-    // own admin "delete user" action, which removes this row too) and the person signed up
-    // again, getting a new Auth id. Our row — and everything tied to it (enrollments, progress,
-    // certificates) — is really keyed by email as the person's identity, so reconnect to the
-    // existing row instead of failing the sign-in.
-    if (isUniqueConstraintViolation(error)) {
-      const existingUserByEmail = await getUserRecordByEmail(email);
-      if (existingUserByEmail) return existingUserByEmail;
-    }
+    // The insert above only guards against a conflict on `id`, so this is a conflict on `email`.
+    if (isUniqueConstraintViolation(error)) return reconnectExistingRecord(authAccount, email);
     throw error;
   }
 }

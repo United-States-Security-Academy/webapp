@@ -1,3 +1,4 @@
+import { requireAdminPage } from '@/features/auth/require-admin-page';
 import { listAllCoursesForDiscountPicker, listDiscountCodesWithUsage } from '@/features/discounts/discount-queries';
 import { CreateDiscountCodeForm } from '@/features/discounts/create-discount-code-form';
 import { DiscountCodeRowActions } from '@/features/discounts/discount-code-row-actions';
@@ -10,6 +11,7 @@ function describeStatus(isActive: boolean, expiresAt: Date | null): string {
 }
 
 export default async function AdminDiscountsPage() {
+  await requireAdminPage();
   const [discountCodeRows, courseOptions] = await Promise.all([
     listDiscountCodesWithUsage(),
     listAllCoursesForDiscountPicker(),

@@ -8,6 +8,7 @@ import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
 import { API_ERROR_CODE } from '@/api-response/api-error-codes';
 import { requireCourseOwnership } from '@/features/courses/require-course-ownership';
+import { checkText, MAX_TITLE_LENGTH } from '@/text-limits';
 import { getModuleById } from './module-queries';
 
 const MODULE_POSITION_GAP = 10;
@@ -29,8 +30,11 @@ export async function createModule(courseId: string, title: string): Promise<Act
     const authenticatedUser = await requireAuthenticatedUserFromSession();
     await requireCourseOwnership(authenticatedUser, courseId);
 
+    const checkedTitle = checkText('Module title', title, MAX_TITLE_LENGTH);
+    if (!checkedTitle.success) return checkedTitle;
+
     const position = await getNextModulePosition(courseId);
-    const [createdModule] = await db.insert(modules).values({ courseId, title, position }).returning();
+    const [createdModule] = await db.insert(modules).values({ courseId, title: checkedTitle.text, position }).returning();
     if (!createdModule) return { success: false, error: 'Failed to add module.' };
     return { success: true, data: createdModule };
   } catch (error) {
@@ -46,12 +50,12 @@ export async function updateModuleTitle(moduleId: string, title: string): Promis
     if (!moduleRecord) throw new ApiError(404, API_ERROR_CODE.MODULE_NOT_FOUND, 'Module not found.');
     await requireCourseOwnership(authenticatedUser, moduleRecord.courseId);
 
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) return { success: false, error: 'Module title cannot be empty.' };
+    const checkedTitle = checkText('Module title', title, MAX_TITLE_LENGTH);
+    if (!checkedTitle.success) return checkedTitle;
 
     const [updatedModule] = await db
       .update(modules)
-      .set({ title: trimmedTitle })
+      .set({ title: checkedTitle.text })
       .where(eq(modules.id, moduleId))
       .returning();
     if (!updatedModule) return { success: false, error: 'Module not found.' };

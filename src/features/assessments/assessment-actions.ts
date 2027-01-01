@@ -1,6 +1,6 @@
 'use server';
 
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db/client';
 import { assessmentChoices, assessmentQuestions, assessmentTimedSessions, courseAssessments } from '@/db/schema';
@@ -8,6 +8,7 @@ import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
 import { requireCourseOwnership } from '@/features/courses/require-course-ownership';
 import { pickFields } from '@/pick-fields';
+import { checkText, MAX_CHOICE_LENGTH, MAX_QUESTION_LENGTH, MAX_TITLE_LENGTH } from '@/text-limits';
 import { getCourseById } from '@/features/courses/course-queries';
 import { getCourseIdByAssessmentId, getCourseIdByChoiceId, getCourseIdByQuestionId } from './assessment-queries';
 import type { AssessmentChoice, AssessmentQuestion, CourseAssessment } from './assessment-types';
@@ -28,6 +29,12 @@ export async function createOrUpdateAssessment(
   // to a course they don't own.
   input = pickFields(input, ['title', 'passingScorePercentage', 'timeLimitMinutes', 'maxAttempts']);
 
+  if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > MAX_TITLE_LENGTH) {
+    return { success: false, error: `Title must be from 1 to ${MAX_TITLE_LENGTH} characters.` };
+  }
+  if (!Number.isInteger(input.passingScorePercentage) || input.passingScorePercentage < 0 || input.passingScorePercentage > 100) {
+    return { success: false, error: 'Passing score must be a whole number from 0 to 100.' };
+  }
   if (
     input.timeLimitMinutes !== undefined &&
     input.timeLimitMinutes !== null &&
@@ -88,8 +95,11 @@ export async function addQuestion(assessmentId: string, questionText: string): P
   if (!courseId) return { success: false, error: 'Assessment not found.' };
   await requireCourseOwnership(authenticatedUser, courseId);
 
+  const checked = checkText('Question', questionText, MAX_QUESTION_LENGTH);
+  if (!checked.success) return checked;
+
   const position = await getNextQuestionPosition(assessmentId);
-  const [createdQuestion] = await db.insert(assessmentQuestions).values({ assessmentId, questionText, position }).returning();
+  const [createdQuestion] = await db.insert(assessmentQuestions).values({ assessmentId, questionText: checked.text, position }).returning();
   if (!createdQuestion) return { success: false, error: 'Failed to add question.' };
   return { success: true, data: createdQuestion };
 }
@@ -100,9 +110,12 @@ export async function updateQuestionText(questionId: string, questionText: strin
   if (!courseId) return { success: false, error: 'Question not found.' };
   await requireCourseOwnership(authenticatedUser, courseId);
 
+  const checked = checkText('Question', questionText, MAX_QUESTION_LENGTH);
+  if (!checked.success) return checked;
+
   const [updatedQuestion] = await db
     .update(assessmentQuestions)
-    .set({ questionText })
+    .set({ questionText: checked.text })
     .where(eq(assessmentQuestions.id, questionId))
     .returning();
   if (!updatedQuestion) return { success: false, error: 'Failed to update question.' };
@@ -135,8 +148,11 @@ export async function addChoice(questionId: string, choiceText: string): Promise
   if (!courseId) return { success: false, error: 'Question not found.' };
   await requireCourseOwnership(authenticatedUser, courseId);
 
+  const checked = checkText('Choice', choiceText, MAX_CHOICE_LENGTH);
+  if (!checked.success) return checked;
+
   const position = await getNextChoicePosition(questionId);
-  const [createdChoice] = await db.insert(assessmentChoices).values({ questionId, choiceText, position }).returning();
+  const [createdChoice] = await db.insert(assessmentChoices).values({ questionId, choiceText: checked.text, position }).returning();
   if (!createdChoice) return { success: false, error: 'Failed to add choice.' };
   return { success: true, data: createdChoice };
 }
@@ -147,7 +163,10 @@ export async function updateChoiceText(choiceId: string, choiceText: string): Pr
   if (!courseId) return { success: false, error: 'Choice not found.' };
   await requireCourseOwnership(authenticatedUser, courseId);
 
-  const [updatedChoice] = await db.update(assessmentChoices).set({ choiceText }).where(eq(assessmentChoices.id, choiceId)).returning();
+  const checked = checkText('Choice', choiceText, MAX_CHOICE_LENGTH);
+  if (!checked.success) return checked;
+
+  const [updatedChoice] = await db.update(assessmentChoices).set({ choiceText: checked.text }).where(eq(assessmentChoices.id, choiceId)).returning();
   if (!updatedChoice) return { success: false, error: 'Failed to update choice.' };
   return { success: true, data: updatedChoice };
 }
@@ -160,8 +179,17 @@ export async function setCorrectChoice(questionId: string, choiceId: string): Pr
   if (!courseId) return { success: false, error: 'Question not found.' };
   await requireCourseOwnership(authenticatedUser, courseId);
 
-  await db.update(assessmentChoices).set({ isCorrect: false }).where(eq(assessmentChoices.questionId, questionId));
-  await db.update(assessmentChoices).set({ isCorrect: true }).where(eq(assessmentChoices.id, choiceId));
+  // The ownership check above covers the question only, so the choice must be one of its own.
+  const [choiceInQuestion] = await db
+    .select({ id: assessmentChoices.id })
+    .from(assessmentChoices)
+    .where(and(eq(assessmentChoices.id, choiceId), eq(assessmentChoices.questionId, questionId)));
+  if (!choiceInQuestion) return { success: false, error: 'Choice not found.' };
+
+  await db
+    .update(assessmentChoices)
+    .set({ isCorrect: sql`${assessmentChoices.id} = ${choiceId}` })
+    .where(eq(assessmentChoices.questionId, questionId));
   return { success: true, data: undefined };
 }
 

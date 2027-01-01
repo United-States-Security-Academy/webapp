@@ -1,15 +1,53 @@
 'use server';
 
+import { count, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { discountCodeRedemptions, enrollments } from '@/db/schema';
+import { discountCodeRedemptions, discountCodes, enrollments } from '@/db/schema';
 import { env } from '@/env';
 import { ApiError } from '@/api-response/api-error';
 import type { ActionResult } from '@/api-response/action-result';
 import { requireAuthenticatedUserFromSession } from '@/features/auth/require-authenticated-user';
+import { enforceRateLimit } from '@/rate-limit/enforce-rate-limit';
+import { RATE_LIMIT_RULES } from '@/rate-limit/rate-limit-rules';
 import { getCourseBySlug } from '@/features/courses/course-queries';
 import { isUserEnrolledInCourse } from '@/features/enrollments/enrollment-queries';
 import { resolveDiscountForCourse } from '@/features/discounts/resolve-discount';
 import { getStripeClient } from './stripe-client';
+
+// Stripe's minimum is 30 minutes; one more allows for clock differences.
+const DISCOUNTED_CHECKOUT_LIFETIME_SECONDS = 31 * 60;
+
+// Uses up a 100%-off code and enrolls the learner, or does neither (returns false). The lock on
+// the code's row makes simultaneous requests wait their turn, so each one sees the uses before it
+// and a limited code can't be used more often than allowed.
+async function enrollWithFreeCode(discountCodeId: string, userId: string, courseId: string): Promise<boolean> {
+  return db.transaction(async (transaction) => {
+    const [discountCode] = await transaction
+      .select({ isActive: discountCodes.isActive, expiresAt: discountCodes.expiresAt, maxRedemptions: discountCodes.maxRedemptions })
+      .from(discountCodes)
+      .where(eq(discountCodes.id, discountCodeId))
+      .for('update');
+    if (!discountCode?.isActive) return false;
+    if (discountCode.expiresAt && discountCode.expiresAt.getTime() < Date.now()) return false;
+    if (discountCode.maxRedemptions !== null) {
+      const [usage] = await transaction
+        .select({ total: count() })
+        .from(discountCodeRedemptions)
+        .where(eq(discountCodeRedemptions.discountCodeId, discountCodeId));
+      if ((usage?.total ?? 0) >= discountCode.maxRedemptions) return false;
+    }
+
+    const [redemption] = await transaction
+      .insert(discountCodeRedemptions)
+      .values({ discountCodeId, userId, courseId })
+      .onConflictDoNothing()
+      .returning({ id: discountCodeRedemptions.id });
+    if (!redemption) return false;
+
+    await transaction.insert(enrollments).values({ userId, courseId }).onConflictDoNothing();
+    return true;
+  });
+}
 
 // checkoutUrl is null when a 100%-off code enrolled the learner directly, with nothing to pay.
 export async function createCourseCheckoutSession(
@@ -32,6 +70,7 @@ export async function createCourseCheckoutSession(
     let amountMinor = courseRecord.priceAmountMinor;
     let discountCodeId: string | null = null;
     if (discountCodeInput?.trim()) {
+      await enforceRateLimit(RATE_LIMIT_RULES.discountCode, authenticatedUser.userId);
       const resolved = await resolveDiscountForCourse(discountCodeInput, authenticatedUser, courseRecord);
       if (!resolved.success) return resolved;
       amountMinor = resolved.discountedAmountMinor;
@@ -39,16 +78,8 @@ export async function createCourseCheckoutSession(
     }
 
     if (amountMinor === 0 && discountCodeId) {
-      await db.transaction(async (transaction) => {
-        await transaction
-          .insert(discountCodeRedemptions)
-          .values({ discountCodeId, userId: authenticatedUser.userId, courseId: courseRecord.id })
-          .onConflictDoNothing();
-        await transaction
-          .insert(enrollments)
-          .values({ userId: authenticatedUser.userId, courseId: courseRecord.id })
-          .onConflictDoNothing();
-      });
+      const isEnrolled = await enrollWithFreeCode(discountCodeId, authenticatedUser.userId, courseRecord.id);
+      if (!isEnrolled) return { success: false, error: 'This discount code can no longer be used.' };
       return { success: true, data: { checkoutUrl: null } };
     }
 
@@ -72,6 +103,9 @@ export async function createCourseCheckoutSession(
         courseId: courseRecord.id,
         ...(discountCodeId && { discountCodeId }),
       },
+      // A paid code is only marked as used once the payment arrives, so don't leave discounted
+      // payment pages open for Stripe's default 24 hours.
+      ...(discountCodeId && { expires_at: Math.floor(Date.now() / 1000) + DISCOUNTED_CHECKOUT_LIFETIME_SECONDS }),
       success_url: `${env.NEXT_PUBLIC_APP_URL}/checkout/success?course=${courseRecord.slug}`,
       cancel_url: `${env.NEXT_PUBLIC_APP_URL}/checkout/cancel?course=${courseRecord.slug}`,
     });

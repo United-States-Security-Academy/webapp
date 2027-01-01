@@ -89,7 +89,11 @@ canvas renderer and its client-only lazy wrapper).
 
 5. Seed sample data (an admin, an instructor, and one free + two paid
    courses). This also provisions the admin/instructor accounts in Supabase
-   Auth via the service role key:
+   Auth via the service role key. Choose a password of at least 16 characters
+   for those two accounts and set it as `SEED_PASSWORD` in `.env.local` first;
+   the script stops without changing anything if it is missing. The script
+   writes to whatever database `.env.local` points at, so never run it with
+   production values:
 
    ```bash
    npm run db:seed
@@ -102,7 +106,7 @@ canvas renderer and its client-only lazy wrapper).
    ```
 
 7. Sign in as the seeded instructor at `/sign-in` (`instructor@ussa-academy.com` /
-   `ChangeMe123!`) to reach `/instructor/courses` and create/manage courses,
+   `SEED_PASSWORD`) to reach `/instructor/courses` and create/manage courses,
    modules, and lessons. Ownership is enforced in the server actions
    (`src/features/courses/require-course-ownership.ts`), not just hidden in
    the UI — an instructor who isn't the course owner gets a 403 even if they

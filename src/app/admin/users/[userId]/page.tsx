@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getAuthenticatedUserFromSession } from '@/features/auth/get-authenticated-user';
+import { requireAdminPage } from '@/features/auth/require-admin-page';
+import { createProfilePhotoViewUrls } from '@/features/profile/profile-photo-storage-client';
 import { getUserDetail, type EnrolledCourseStatus } from '@/features/admin/user-detail-queries';
 import { UserRoleSelect } from '@/features/admin/user-role-select';
 import { DeleteUserButton } from '@/features/admin/delete-user-button';
@@ -79,11 +80,11 @@ function StatTile({ label, value, icon }: { label: string; value: string; icon: 
 }
 
 export default async function AdminUserDetailPage({ params }: { params: Promise<{ userId: string }> }) {
+  const authenticatedUser = await requireAdminPage();
   const { userId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(userId)) notFound();
 
-  const [authenticatedUser, detail, publishedCourses] = await Promise.all([
-    getAuthenticatedUserFromSession(),
+  const [detail, publishedCourses] = await Promise.all([
     getUserDetail(userId),
     listPublishedCourses(),
   ]);
@@ -91,7 +92,8 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
 
   const { user, profile, enrolledCourses, completedLessons, examAttempts, payments, totalPaidByCurrency, discountRedemptions, ownedCourses } =
     detail;
-  const isSelf = authenticatedUser?.userId === user.id;
+  const photoViewUrl = (await createProfilePhotoViewUrls([{ id: user.id, photoUrl: profile?.photoUrl ?? null }])).get(user.id);
+  const isSelf = authenticatedUser.userId === user.id;
   const missingProfileFields = getMissingProfileFields(profile);
   const enrolledCourseIds = new Set(enrolledCourses.map((entry) => entry.course.id));
   const grantableCourses = publishedCourses
@@ -119,9 +121,9 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
       <section className={`${CARD_CLASS_NAME} flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between`}>
         <div className="flex min-w-0 items-center gap-4">
           <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-900 text-lg font-bold text-gold-400">
-            {profile?.photoUrl ? (
+            {photoViewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- external Supabase Storage URL
-              <img src={profile.photoUrl} alt="" className="h-full w-full object-cover" />
+              <img src={photoViewUrl} alt="" className="h-full w-full object-cover" />
             ) : (
               initials || 'U'
             )}

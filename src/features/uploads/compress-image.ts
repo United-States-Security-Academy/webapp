@@ -8,6 +8,9 @@ interface CompressImageOptions {
   targetBytes: number;
 }
 
+// Course cards show thumbnails at up to ~640px wide; 1280x720 keeps them sharp on high-density screens.
+export const COURSE_THUMBNAIL_LIMITS: CompressImageOptions = { maxWidth: 1280, maxHeight: 720, targetBytes: 200 * 1024 };
+
 const QUALITY_STEPS = [0.85, 0.75, 0.65, 0.55];
 const MIN_SCALE = 0.4;
 

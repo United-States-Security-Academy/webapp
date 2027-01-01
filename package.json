@@ -23,7 +23,7 @@
     "framer-motion": "^14.2.0",
     "jose": "^5.9.6",
     "mammoth": "^1.13.0",
-    "next": "^15.0.0",
+    "next": "^15.5.31",
     "nextjs-toploader": "^3.9.17",
     "pdfjs-dist": "5.4.296",
     "postgres": "^3.4.4",

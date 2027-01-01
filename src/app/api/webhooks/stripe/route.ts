@@ -7,6 +7,13 @@ import { API_ERROR_CODE } from '@/api-response/api-error-codes';
 import { getStripeClient } from '@/features/payments/stripe-client';
 import { getDiscountCodeById } from '@/features/discounts/discount-queries';
 
+// Some payment methods (e.g. bank debits) finish checkout before the money arrives: Stripe then
+// sends 'completed' with payment_status 'unpaid', and 'async_payment_succeeded' once it is paid.
+function isPaidCheckout(event: Stripe.Event): boolean {
+  if (event.type === 'checkout.session.async_payment_succeeded') return true;
+  return event.type === 'checkout.session.completed' && event.data.object.payment_status !== 'unpaid';
+}
+
 export async function POST(request: Request) {
   try {
     if (!env.STRIPE_WEBHOOK_SECRET) {
@@ -27,7 +34,7 @@ export async function POST(request: Request) {
       throw new ApiError(400, API_ERROR_CODE.INVALID_WEBHOOK_SIGNATURE, 'Invalid Stripe webhook signature.');
     }
 
-    if (event.type === 'checkout.session.completed') {
+    if (isPaidCheckout(event)) {
       const checkoutSession = event.data.object as Stripe.Checkout.Session;
       const userId = checkoutSession.metadata?.userId;
       const courseId = checkoutSession.metadata?.courseId;

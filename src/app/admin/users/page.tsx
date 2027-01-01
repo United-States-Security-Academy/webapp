@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { getAuthenticatedUserFromSession } from '@/features/auth/get-authenticated-user';
+import { requireAdminPage } from '@/features/auth/require-admin-page';
+import { createProfilePhotoViewUrls } from '@/features/profile/profile-photo-storage-client';
 import { countUsersByRole, listAllUsers } from '@/features/admin/user-queries';
 import { UserRoleSelect } from '@/features/admin/user-role-select';
 import { DeleteUserButton } from '@/features/admin/delete-user-button';
@@ -17,13 +18,14 @@ function isUserRole(value: string | undefined): value is UserRole {
 }
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string }> }) {
+  const authenticatedUser = await requireAdminPage();
   const { q: searchQuery, role: roleParam } = await searchParams;
   const roleFilter = isUserRole(roleParam) ? roleParam : undefined;
-  const [authenticatedUser, userList, roleCounts] = await Promise.all([
-    getAuthenticatedUserFromSession(),
+  const [userList, roleCounts] = await Promise.all([
     listAllUsers(searchQuery, roleFilter),
     countUsersByRole(),
   ]);
+  const photoViewUrls = await createProfilePhotoViewUrls(userList);
 
   const buildHref = (role: UserRole | null, query: string | undefined) => {
     const params = new URLSearchParams();
@@ -89,15 +91,16 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                 .slice(0, 2)
                 .join('')
                 .toUpperCase();
-              const isSelf = userRow.id === authenticatedUser?.userId;
+              const photoViewUrl = photoViewUrls.get(userRow.id);
+              const isSelf = userRow.id === authenticatedUser.userId;
               return (
                 <tr key={userRow.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                   <td className="px-4 py-3">
                     <Link href={`/admin/users/${userRow.id}`} className="flex items-center gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-900 text-xs font-bold text-gold-400">
-                        {userRow.photoUrl ? (
+                        {photoViewUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element -- external Supabase Storage URL
-                          <img src={userRow.photoUrl} alt="" className="h-full w-full object-cover" />
+                          <img src={photoViewUrl} alt="" className="h-full w-full object-cover" />
                         ) : (
                           initials || 'U'
                         )}

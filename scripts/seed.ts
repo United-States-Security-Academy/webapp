@@ -5,8 +5,10 @@ import WebSocket from 'ws';
 import { db } from '../src/db/client';
 import { users, courses, modules, lessons, type courseCategoryEnum } from '../src/db/schema';
 import { env } from '../env';
+import { readSeedPassword } from './seed-password';
 
-const SEED_PASSWORD = 'ChangeMe123!';
+// Checked before anything below touches Supabase or the database.
+const SEED_PASSWORD = readSeedPassword(process.env);
 
 // Node 20 has no native WebSocket global; supabase-js's realtime client needs one even though this script never uses realtime.
 const supabaseAdmin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
